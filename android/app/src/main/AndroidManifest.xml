@@ -2,7 +2,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- Permission Internet -->
     <uses-permission android:name="android.permission.INTERNET"/>
+
+    <!-- Permission Notifikasi Android 13+ -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
 
     <application
@@ -31,6 +34,7 @@
 
         </activity>
 
+        <!-- Default Firebase Notification Channel -->
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_channel_id"
             android:value="high_importance_channel"/>

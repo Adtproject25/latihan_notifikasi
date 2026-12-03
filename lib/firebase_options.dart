@@ -23,15 +23,9 @@ class DefaultFirebaseOptions {
       case TargetPlatform.android:
         return android;
       case TargetPlatform.iOS:
-        throw UnsupportedError(
-          'DefaultFirebaseOptions have not been configured for ios - '
-          'you can reconfigure this by running the FlutterFire CLI again.',
-        );
+        return ios;
       case TargetPlatform.macOS:
-        throw UnsupportedError(
-          'DefaultFirebaseOptions have not been configured for macos - '
-          'you can reconfigure this by running the FlutterFire CLI again.',
-        );
+        return macos;
       case TargetPlatform.windows:
         return windows;
       case TargetPlatform.linux:
@@ -63,6 +57,24 @@ class DefaultFirebaseOptions {
     projectId: 'latihan-firebase-44500',
     storageBucket: 'latihan-firebase-44500.firebasestorage.app',
   );
+  static const FirebaseOptions macos = FirebaseOptions(
+    apiKey: 'AIzaSyDpG7aehzlzVWxmWb8JVf-8ysFr6cJTbXg',
+    appId: '1:343564475162:ios:276145b1e1a50ff7f36aa3',
+    messagingSenderId: '343564475162',
+    projectId: 'latihan-firebase-44500',
+    storageBucket: 'latihan-firebase-44500.firebasestorage.app',
+    iosBundleId: 'com.example.latihanFirebase',
+  );
+
+  static const FirebaseOptions ios = FirebaseOptions(
+    apiKey: 'AIzaSyDpG7aehzlzVWxmWb8JVf-8ysFr6cJTbXg',
+    appId: '1:343564475162:ios:276145b1e1a50ff7f36aa3',
+    messagingSenderId: '343564475162',
+    projectId: 'latihan-firebase-44500',
+    storageBucket: 'latihan-firebase-44500.firebasestorage.app',
+    iosBundleId: 'com.example.latihanFirebase',
+  );
+
   static const FirebaseOptions windows = FirebaseOptions(
     apiKey: 'AIzaSyAoS8-2FUM_B9zbuUOCqqFpAmbDuRSoJdg',
     appId: '1:343564475162:web:da6fa7f1a2723b02f36aa3',
