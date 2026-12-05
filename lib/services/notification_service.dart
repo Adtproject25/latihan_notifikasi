@@ -1,195 +1,139 @@
 import 'dart:convert';
-import 'package:firebase_core/firebase_core.dart';
-import 'package:firebase_messaging/firebase_messaging.dart';
+
 import 'package:flutter/material.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
-import 'package:login_firebase/firebase_options.dart';
-import 'package:login_firebase/notification_detail_screen.dart';
 
-/// Navigator global
-final GlobalKey<NavigatorState> navigatorKey =
-    GlobalKey<NavigatorState>();
-
-/// Handler pesan background
-@pragma('vm:entry-point')
-Future<void> firebaseMessagingBackgroundHandler(
-    RemoteMessage message) async {
-  await Firebase.initializeApp(
-    options: DefaultFirebaseOptions.currentPlatform,
-  );
-
-  debugPrint('[FCM] Pesan BACKGROUND: ${message.messageId}');
-  debugPrint('[FCM] Data: ${message.data}');
-}
+import '../navigator_key.dart';
 
 class NotificationService {
-  NotificationService._();
+  static final FirebaseMessaging _messaging = FirebaseMessaging.instance;
 
-  static final FirebaseMessaging _messaging =
-      FirebaseMessaging.instance;
-
-  static final FlutterLocalNotificationsPlugin _localNotif =
+  static final FlutterLocalNotificationsPlugin _localNotifications =
       FlutterLocalNotificationsPlugin();
 
-  /// Channel notifikasi Android
-  static const AndroidNotificationChannel _channel =
-      AndroidNotificationChannel(
+  static const AndroidNotificationChannel _channel = AndroidNotificationChannel(
     'high_importance_channel',
     'Notifikasi Penting',
-    description: 'Channel untuk notifikasi Firebase',
+    description: 'Notifikasi aplikasi Latihan Firebase',
     importance: Importance.max,
   );
 
-  /// Inisialisasi notifikasi
-  static Future<void> init() async {
-    // 1. Meminta izin notifikasi
-    final settings = await _messaging.requestPermission(
+  // Inisialisasi notifikasi
+  static Future<void> initialize() async {
+    const AndroidInitializationSettings androidSettings =
+        AndroidInitializationSettings('@mipmap/ic_launcher');
+
+    const InitializationSettings initializationSettings =
+        InitializationSettings(
+      android: androidSettings,
+    );
+
+    await _localNotifications.initialize(
+      settings: initializationSettings,
+      onDidReceiveNotificationResponse: (response) {
+        _openNotification(response.payload);
+      },
+    );
+
+    final androidPlugin =
+        _localNotifications.resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin>();
+
+    await androidPlugin?.createNotificationChannel(_channel);
+
+    // Meminta izin notifikasi
+    await _messaging.requestPermission(
       alert: true,
       badge: true,
       sound: true,
     );
 
-    debugPrint(
-      '[FCM] Status izin: ${settings.authorizationStatus}',
-    );
+    await androidPlugin?.requestNotificationsPermission();
 
-    // 2. Inisialisasi local notifications
-    const androidInit =
-        AndroidInitializationSettings('@mipmap/ic_launcher');
+    // Ambil FCM Token
+    final String? token = await _messaging.getToken();
 
-    const initSettings = InitializationSettings(
-      android: androidInit,
-    );
+    debugPrint('FCM TOKEN: $token');
 
-    await _localNotif.initialize(
-      settings: initSettings,
-      onDidReceiveNotificationResponse:
-          (NotificationResponse response) {
-        if (response.payload != null) {
-          _openDetail(
-            jsonDecode(response.payload!)
-                as Map<String, dynamic>,
-          );
-        }
-      },
-    );
-
-    // 3. Membuat channel Android
-    await _localNotif
-        .resolvePlatformSpecificImplementation<
-            AndroidFlutterLocalNotificationsPlugin>()
-        ?.createNotificationChannel(_channel);
-
-    // 4. Mengambil FCM Token
-    try {
-      final token = await _messaging.getToken();
-      debugPrint('[FCM] TOKEN: $token');
-    } catch (e) {
-      debugPrint('[FCM] Gagal mengambil token: $e');
-    }
-
-    // 5. Memantau perubahan token
+    // Mendengarkan perubahan token
     _messaging.onTokenRefresh.listen((newToken) {
-      debugPrint('[FCM] TOKEN BARU: $newToken');
+      debugPrint('FCM TOKEN BARU: $newToken');
     });
 
-    // 6. Subscribe topic
-    await _messaging.subscribeToTopic('kelas');
+    // Pesan saat aplikasi terbuka
+    FirebaseMessaging.onMessage.listen((RemoteMessage message) {
+      debugPrint('Pesan Foreground: ${message.messageId}');
+      _showNotification(message);
+    });
 
-    // 7. Pesan ketika aplikasi terbuka
-    FirebaseMessaging.onMessage.listen(
-      _showForegroundNotification,
-    );
-
-    // 8. Pesan ketika aplikasi background
+    // Notifikasi diklik ketika aplikasi background
     FirebaseMessaging.onMessageOpenedApp.listen(
       (RemoteMessage message) {
-        debugPrint('[FCM] Dibuka dari BACKGROUND');
-        _openDetail(_messageToMap(message));
+        _openNotification(jsonEncode(message.data));
       },
     );
 
-    // 9. Pesan ketika aplikasi terminated
-    final initialMessage =
-        await _messaging.getInitialMessage();
+    // Notifikasi diklik ketika aplikasi tertutup
+    final RemoteMessage? initialMessage = await _messaging.getInitialMessage();
 
     if (initialMessage != null) {
-      debugPrint('[FCM] Dibuka dari TERMINATED');
-      _openDetail(_messageToMap(initialMessage));
-    }
-
-    // 10. Aplikasi dibuka dari notifikasi lokal
-    final launchDetails =
-        await _localNotif.getNotificationAppLaunchDetails();
-
-    final payload =
-        launchDetails?.notificationResponse?.payload;
-
-    if ((launchDetails?.didNotificationLaunchApp ?? false) &&
-        payload != null) {
-      _openDetail(
-        jsonDecode(payload) as Map<String, dynamic>,
-      );
-    }
-  }
-
-  /// Menampilkan notifikasi foreground
-  static Future<void> _showForegroundNotification(
-      RemoteMessage message) async {
-    debugPrint(
-      '[FCM] Pesan FOREGROUND: ${message.notification?.title}',
-    );
-
-    final notification = message.notification;
-
-    if (notification == null) return;
-
-    await _localNotif.show(
-      id: notification.hashCode,
-      title: notification.title ?? 'Notifikasi',
-      body: notification.body ?? '',
-      notificationDetails: NotificationDetails(
-        android: AndroidNotificationDetails(
-          _channel.id,
-          _channel.name,
-          channelDescription: _channel.description,
-          importance: Importance.max,
-          priority: Priority.high,
-          icon: '@mipmap/ic_launcher',
-        ),
-      ),
-      payload: jsonEncode(_messageToMap(message)),
-    );
-  }
-
-  /// Menggabungkan title, body, dan data
-  static Map<String, dynamic> _messageToMap(
-      RemoteMessage message) {
-    return {
-      'title': message.notification?.title ?? '-',
-      'body': message.notification?.body ?? '-',
-      ...message.data,
-    };
-  }
-
-  /// Membuka halaman detail notifikasi
-  static void _openDetail(Map<String, dynamic> data) {
-    void push() {
-      navigatorKey.currentState?.push(
-        MaterialPageRoute(
-          builder: (_) => NotificationDetailScreen(
-            data: data,
-          ),
-        ),
-      );
-    }
-
-    if (navigatorKey.currentState != null) {
-      push();
-    } else {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        push();
+        _openNotification(jsonEncode(initialMessage.data));
       });
     }
+  }
+
+  // Menampilkan notifikasi lokal
+  static Future<void> _showNotification(RemoteMessage message) async {
+    final notification = message.notification;
+
+    final String title = notification?.title ??
+        message.data['title']?.toString() ??
+        'Notifikasi Firebase';
+
+    final String body = notification?.body ??
+        message.data['body']?.toString() ??
+        'Anda menerima pesan baru';
+
+    const AndroidNotificationDetails androidDetails =
+        AndroidNotificationDetails(
+      'high_importance_channel',
+      'Notifikasi Penting',
+      channelDescription: 'Notifikasi aplikasi Firebase',
+      importance: Importance.max,
+      priority: Priority.high,
+      icon: '@mipmap/ic_launcher',
+    );
+
+    const NotificationDetails details = NotificationDetails(
+      android: androidDetails,
+    );
+
+    await _localNotifications.show(
+      id: message.hashCode,
+      title: title,
+      body: body,
+      notificationDetails: details,
+      payload: jsonEncode(message.data),
+    );
+  }
+
+  // Membuka detail notifikasi melalui Navigator
+  static void _openNotification(String? payload) {
+    navigatorKey.currentState?.pushNamed(
+      '/notification-detail',
+      arguments: payload ?? '{}',
+    );
+  }
+
+  // Mengambil token
+  static Future<String?> getFCMToken() async {
+    return await _messaging.getToken();
+  }
+
+  // Menghapus token
+  static Future<void> deleteFCMToken() async {
+    await _messaging.deleteToken();
   }
 }
